@@ -93,6 +93,7 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         RecorderService.listener = { runOnUiThread { refreshStatus() } }
+        CalendarSource.requestSync(this)
         Scheduler.reschedule(this)
         // Con la app delante dejamos el servicio en guardia: así podrá usar el micrófono
         // de verdad en las próximas clases aunque cierres la app.
