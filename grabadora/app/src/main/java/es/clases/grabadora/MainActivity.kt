@@ -93,6 +93,7 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         RecorderService.listener = { runOnUiThread { refreshStatus() } }
+        if (System.currentTimeMillis() - lastUpdateCheck > 10 * 60_000L) checkUpdate()
         CalendarSource.requestSync(this)
         Scheduler.reschedule(this)
         // Con la app delante dejamos el servicio en guardia: así podrá usar el micrófono
@@ -344,7 +345,10 @@ class MainActivity : Activity() {
     private var pendingUpdate: Updater.Update? = null
 
     /** Al abrir la app: si hay versión nueva, se descarga e instala sola. */
+    private var lastUpdateCheck = 0L
+
     private fun checkUpdate() {
+        lastUpdateCheck = System.currentTimeMillis()
         UpdateJob.schedule(this)
         Thread {
             val u = try { Updater.check(this) } catch (e: Exception) { null }
