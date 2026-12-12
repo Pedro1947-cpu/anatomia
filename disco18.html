@@ -1160,19 +1160,38 @@ const controls=new THREE.OrbitControls(camera,renderer.domElement);controls.targ
 scene.add(new THREE.HemisphereLight(0xffffff,0x40382f,0.55));const dl=new THREE.DirectionalLight(0xffffff,0.6);dl.position.set(4,9,5);scene.add(dl);const d2=new THREE.DirectionalLight(0xffffff,0.3);d2.position.set(-5,-4,-3);scene.add(d2);
 const G=new THREE.Group();G.rotation.x=-Math.PI/2;scene.add(G);
 const clipS=new THREE.Plane(new V3(-1,0,0),0),clipT=new THREE.Plane(new V3(0,0,-1),0.0);
-const mats=[];function mat(o){const m=new THREE.MeshStandardMaterial(Object.assign({roughness:.8,metalness:0,side:THREE.DoubleSide},o));mats.push(m);return m}
+const mats=[];function mat(o){const m=new THREE.MeshPhysicalMaterial(Object.assign({roughness:.55,clearcoat:.2,clearcoatRoughness:.5,metalness:0,side:THREE.DoubleSide},o));mats.push(m);return m}
 function slab(outer,holes,z0,z1,color,bevel=0.02){const s=new THREE.Shape(outer);(holes||[]).forEach(h=>s.holes.push(new THREE.Path(h)));
  const g=new THREE.ExtrudeGeometry(s,{depth:z1-z0,bevelEnabled:true,bevelThickness:bevel,bevelSize:bevel,bevelSegments:2,curveSegments:24});g.translate(0,0,z0);const m=new THREE.Mesh(g,mat({color}));G.add(m);return m}
 const C={ecto:0xeaa985,plate:0x6fc3e6,meso:0xd9605a,endo:0xf0d070,noto:0xa04ac0,pre:0xe3a43a,amn:0xdcdcdc,yolk:0xf5e39a,streak:0x5a3b30};
-// ectodermo (epiblasto) + placa neural
-const ecto=slab(DISC,[],0,0.12,C.ecto);
-const plate=slab(PLATE,[],0.12,0.2,C.plate,0.03);
-// surco neural incipiente
-const gro=new THREE.Mesh(new THREE.BoxGeometry(0.035,4.2,0.03),mat({color:0x4f86a0}));gro.position.set(0,0.75,0.235);G.add(gro);
-// linea primitiva (surco) y nodo (fosita)
-const st=new THREE.Mesh(new THREE.BoxGeometry(0.06,NODE_Y-STREAK_END,0.05),mat({color:C.streak}));st.position.set(0,(NODE_Y+STREAK_END)/2,0.125);G.add(st);
-const nodeM=new THREE.Mesh(new THREE.TorusGeometry(0.11,0.05,12,24),mat({color:0xc98c6c}));nodeM.position.set(0,NODE_Y,0.13);G.add(nodeM);
-const pit=new THREE.Mesh(new THREE.CircleGeometry(0.07,20),mat({color:C.streak}));pit.position.set(0,NODE_Y,0.125);G.add(pit);
+// ectodermo como superficie continua (relieve)
+const ecto=slab(DISC,[],0,0.08,C.ecto,0.015);
+function hwFrom(keys){const c=new THREE.CatmullRomCurve3(keys.map(k=>new V3(k[1],k[0],0)),false,'centripetal').getPoints(400);
+ return y=>{if(y<=c[0].y||y>=c[c.length-1].y)return -1;let lo=0,hi=c.length-1;while(hi-lo>1){const m=(lo+hi)>>1;if(c[m].y<y)lo=m;else hi=m}const t=(y-c[lo].y)/(c[hi].y-c[lo].y||1);return Math.max(0,c[lo].x+(c[hi].x-c[lo].x)*t)}}
+const hwD=hwFrom([[-3.05,0],[-2.9,0.75],[-2.5,1.2],[-1.6,1.32],[-0.6,1.22],[0.3,1.27],[1.2,1.68],[2.1,1.78],[2.75,1.42],[3.1,0.8],[3.22,0]]);
+const hwP=hwFrom([[-1.75,0],[-1.6,0.24],[-1.0,0.44],[0.0,0.55],[0.6,0.78],[1.1,1.28],[1.8,1.42],[2.4,1.3],[2.8,0.9],[2.98,0]]);
+const ss=(a,b,x)=>{const t=Math.min(1,Math.max(0,(x-a)/(b-a)));return t*t*(3-2*t)};
+const hash=(x,y)=>{const s=Math.sin(x*127.1+y*311.7)*43758.5453;return s-Math.floor(s)};
+function vnoise(x,y){const xi=Math.floor(x),yi=Math.floor(y),xf=x-xi,yf=y-yi,u=xf*xf*(3-2*xf),v=yf*yf*(3-2*yf);
+ return (hash(xi,yi)*(1-u)+hash(xi+1,yi)*u)*(1-v)+(hash(xi,yi+1)*(1-u)+hash(xi+1,yi+1)*u)*v}
+function field(x,y){const hd=hwD(y),dD=hd-Math.abs(x);const hp=hwP(y),dP=hp<0?-1:hp-Math.abs(x);
+ const edge=ss(0,0.3,dD);let h=0;
+ const inPl=ss(-0.04,0.14,dP);h+=0.085*inPl;
+ h+=0.035*Math.exp(-(((dP-0.12)/0.08)**2))*ss(-1.2,-0.2,y);               // bordes (pliegues incipientes)
+ h-=0.05*Math.exp(-((x/0.07)**2))*ss(-1.6,-1.2,y)*(1-ss(2.5,2.85,y));      // surco neural
+ const r2=x*x+(y-NODE_Y)**2;h+=0.07*Math.exp(-r2/0.018)-0.075*Math.exp(-r2/0.0035); // nodo + fosita
+ h-=0.055*Math.exp(-((x/0.045)**2))*ss(STREAK_END-0.12,STREAK_END+0.08,y)*(1-ss(NODE_Y-0.08,NODE_Y+0.02,y)); // linea primitiva
+ h+=0.006*(vnoise(x*38,y*38)-0.5)+0.003*(vnoise(x*90,y*90)-0.5);
+ return {h:0.115+Math.max(-0.03,h+0.03)*edge,plate:inPl,dP}}
+const NU=360,NV=120,tp=[],tc=[],ti=[];const cE=new THREE.Color(C.ecto),cP=new THREE.Color(C.plate),cS=new THREE.Color(0x5e3427),tmp=new THREE.Color();
+const Y0=-3.04,Y1=3.21;
+for(let i=0;i<=NU;i++){const y=Y0+(Y1-Y0)*i/NU,hd=Math.max(0,hwD(y));for(let j=0;j<=NV;j++){const vv=-1+2*j/NV,x=vv*hd,f=field(x,y);tp.push(x,y,f.h);
+ tmp.copy(cE).lerp(cP,f.plate);const st=Math.exp(-((x/0.05)**2))*ss(STREAK_END-0.1,STREAK_END+0.1,y)*(1-ss(NODE_Y-0.1,NODE_Y,y));tmp.lerp(cS,0.6*st);
+ const sp=0.9+0.12*vnoise(x*60,y*60);tmp.multiplyScalar(sp);tc.push(tmp.r,tmp.g,tmp.b)}}
+for(let i=0;i<NU;i++)for(let j=0;j<NV;j++){const a=i*(NV+1)+j,b=a+1,c=a+NV+1,d=c+1;ti.push(a,b,c,b,d,c)}
+const tgeo=new THREE.BufferGeometry();tgeo.setAttribute('position',new THREE.Float32BufferAttribute(tp,3));tgeo.setAttribute('color',new THREE.Float32BufferAttribute(tc,3));tgeo.setIndex(ti);tgeo.computeVertexNormals();
+const topM=new THREE.MeshPhysicalMaterial({vertexColors:true,roughness:.5,clearcoat:.35,clearcoatRoughness:.4,sheen:.4,sheenRoughness:.6,sheenColor:new THREE.Color(0xffe0d0),side:THREE.DoubleSide});mats.push(topM);
+const top=new THREE.Mesh(tgeo,topM);G.add(top);
 // mesodermo con huecos: membranas y notocorda
 const notoHole=[new V2(-0.09,NODE_Y),new V2(0.09,NODE_Y),new V2(0.09,PRE_Y-0.15),new V2(-0.09,PRE_Y-0.15)].reverse();
 const meso=slab(DISC.map(p=>p.clone().multiplyScalar(0.985)),[ellipse(...BUC),ellipse(...CLO),notoHole],-0.17,-0.03,C.meso);
@@ -1194,10 +1213,10 @@ const amnFull=loft([[1.03,0.06],[1.07,0.5],[1.02,1.1],[0.82,1.6],[0.48,1.95],[0.
 const yolk=loft([[1.0,-0.3],[1.16,-0.9],[1.12,-1.8],[0.82,-2.6],[0.42,-3.0],[0.02,-3.1]],C.yolk,0.3);
 // ---- labels ----
 const L=[
-['Placa neural','ectodermo engrosado',new V3(-0.7,1.5,0.21),'Engrosamiento del <b>ectodermo</b> inducido por la notocorda (neurulación, día 18). Originará el <b>tubo neural</b> → SNC.'],
-['Surco neural','incipiente',new V3(0.0,0.2,0.24),'Depresión en la línea media de la placa neural; sus bordes se elevarán como pliegues neurales.'],
+['Placa neural','ectodermo engrosado',new V3(-0.7,1.5,0.24),'Engrosamiento del <b>ectodermo</b> inducido por la notocorda (neurulación, día 18). Originará el <b>tubo neural</b> → SNC.'],
+['Surco neural','incipiente',new V3(0.0,0.2,0.2),'Depresión en la línea media de la placa neural; sus bordes se elevarán como pliegues neurales.'],
 ['Ectodermo superficial','',new V3(-1.1,-1.2,0.12),'Ectodermo que no forma placa neural → epidermis y anejos, entre otros.'],
-['Nodo primitivo','de Hensen',new V3(0.14,NODE_Y,0.17),'Extremo craneal de la línea primitiva. Organizador: de él migran las células que forman la <b>notocorda</b>.'],
+['Nodo primitivo','de Hensen',new V3(0.1,NODE_Y,0.22),'Extremo craneal de la línea primitiva. Organizador: de él migran las células que forman la <b>notocorda</b>.'],
 ['Línea primitiva','',new V3(0.05,(NODE_Y+STREAK_END)/2,0.15),'Por aquí se invaginan las células del epiblasto en la <b>gastrulación</b> → endodermo y mesodermo.'],
 ['Borde del amnios','',new V3(-1.35,-2.3,0.45),'Inserción del amnios en el borde del disco embrionario.'],
 ['Notocorda','',new V3(0.0,0.6,-0.1),'Bajo la línea media, del nodo a la placa precordal. Induce la placa neural; en el adulto queda como <b>núcleo pulposo</b>.',1],
