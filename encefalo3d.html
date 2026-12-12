@@ -1139,6 +1139,143 @@ body.exam .lab .num{display:inline}body.exam .lab .txt{display:none}body.exam .l
 	THREE.OrbitControls = OrbitControls;
 
 } )();
+
+( function () {
+
+	/**
+ * https://github.com/google/model-viewer/blob/master/packages/model-viewer/src/three-components/EnvironmentScene.ts
+ */
+	class RoomEnvironment extends THREE.Scene {
+
+		constructor() {
+
+			super();
+			const geometry = new THREE.BoxGeometry();
+			geometry.deleteAttribute( 'uv' );
+			const roomMaterial = new THREE.MeshStandardMaterial( {
+				side: THREE.BackSide
+			} );
+			const boxMaterial = new THREE.MeshStandardMaterial();
+			const mainLight = new THREE.PointLight( 0xffffff, 5.0, 28, 2 );
+			mainLight.position.set( 0.418, 16.199, 0.300 );
+			this.add( mainLight );
+			const room = new THREE.Mesh( geometry, roomMaterial );
+			room.position.set( - 0.757, 13.219, 0.717 );
+			room.scale.set( 31.713, 28.305, 28.591 );
+			this.add( room );
+			const box1 = new THREE.Mesh( geometry, boxMaterial );
+			box1.position.set( - 10.906, 2.009, 1.846 );
+			box1.rotation.set( 0, - 0.195, 0 );
+			box1.scale.set( 2.328, 7.905, 4.651 );
+			this.add( box1 );
+			const box2 = new THREE.Mesh( geometry, boxMaterial );
+			box2.position.set( - 5.607, - 0.754, - 0.758 );
+			box2.rotation.set( 0, 0.994, 0 );
+			box2.scale.set( 1.970, 1.534, 3.955 );
+			this.add( box2 );
+			const box3 = new THREE.Mesh( geometry, boxMaterial );
+			box3.position.set( 6.167, 0.857, 7.803 );
+			box3.rotation.set( 0, 0.561, 0 );
+			box3.scale.set( 3.927, 6.285, 3.687 );
+			this.add( box3 );
+			const box4 = new THREE.Mesh( geometry, boxMaterial );
+			box4.position.set( - 2.017, 0.018, 6.124 );
+			box4.rotation.set( 0, 0.333, 0 );
+			box4.scale.set( 2.002, 4.566, 2.064 );
+			this.add( box4 );
+			const box5 = new THREE.Mesh( geometry, boxMaterial );
+			box5.position.set( 2.291, - 0.756, - 2.621 );
+			box5.rotation.set( 0, - 0.286, 0 );
+			box5.scale.set( 1.546, 1.552, 1.496 );
+			this.add( box5 );
+			const box6 = new THREE.Mesh( geometry, boxMaterial );
+			box6.position.set( - 2.193, - 0.369, - 5.547 );
+			box6.rotation.set( 0, 0.516, 0 );
+			box6.scale.set( 3.875, 3.487, 2.986 );
+			this.add( box6 );
+
+			// -x right
+			const light1 = new THREE.Mesh( geometry, createAreaLightMaterial( 50 ) );
+			light1.position.set( - 16.116, 14.37, 8.208 );
+			light1.scale.set( 0.1, 2.428, 2.739 );
+			this.add( light1 );
+
+			// -x left
+			const light2 = new THREE.Mesh( geometry, createAreaLightMaterial( 50 ) );
+			light2.position.set( - 16.109, 18.021, - 8.207 );
+			light2.scale.set( 0.1, 2.425, 2.751 );
+			this.add( light2 );
+
+			// +x
+			const light3 = new THREE.Mesh( geometry, createAreaLightMaterial( 17 ) );
+			light3.position.set( 14.904, 12.198, - 1.832 );
+			light3.scale.set( 0.15, 4.265, 6.331 );
+			this.add( light3 );
+
+			// +z
+			const light4 = new THREE.Mesh( geometry, createAreaLightMaterial( 43 ) );
+			light4.position.set( - 0.462, 8.89, 14.520 );
+			light4.scale.set( 4.38, 5.441, 0.088 );
+			this.add( light4 );
+
+			// -z
+			const light5 = new THREE.Mesh( geometry, createAreaLightMaterial( 20 ) );
+			light5.position.set( 3.235, 11.486, - 12.541 );
+			light5.scale.set( 2.5, 2.0, 0.1 );
+			this.add( light5 );
+
+			// +y
+			const light6 = new THREE.Mesh( geometry, createAreaLightMaterial( 100 ) );
+			light6.position.set( 0.0, 20.0, 0.0 );
+			light6.scale.set( 1.0, 0.1, 1.0 );
+			this.add( light6 );
+
+		}
+		dispose() {
+
+			const resources = new Set();
+			this.traverse( object => {
+
+				if ( object.isMesh ) {
+
+					resources.add( object.geometry );
+					resources.add( object.material );
+
+				}
+
+			} );
+			for ( const resource of resources ) {
+
+				resource.dispose();
+
+			}
+
+		}
+
+	}
+	function createAreaLightMaterial( intensity ) {
+
+		const material = new THREE.MeshBasicMaterial();
+		material.color.setScalar( intensity );
+		return material;
+
+	}
+
+	THREE.RoomEnvironment = RoomEnvironment;
+
+} )();
+
+// acabado: tone mapping, entorno, falso subsurface (tejido translúcido)
+function applyLook(renderer,scene,mats,tint){
+
+ const pm=new THREE.PMREMGenerator(renderer);scene.environment=pm.fromScene(new THREE.RoomEnvironment(),0.04).texture;
+ mats.forEach(m=>{if(m.transparent)return;m.envMapIntensity=0.25;
+  m.onBeforeCompile=sh=>{sh.uniforms.sssTint={value:new THREE.Color(tint)};
+   sh.fragmentShader='uniform vec3 sssTint;\n'+sh.fragmentShader.replace('#include <aomap_fragment>',`#include <aomap_fragment>
+   { vec3 vd=normalize(vViewPosition); float ndv=abs(dot(normal,vd));
+     float rim=pow(1.0-ndv,2.2);
+     reflectedLight.indirectDiffuse += diffuseColor.rgb*sssTint*(0.02+0.30*rim);
+     reflectedLight.directDiffuse *= mix(vec3(1.0),sssTint,0.12); }`)};m.needsUpdate=true})}
 </script><script>
 (function(){
 const P=(px,py)=>new THREE.Vector3((px-800)/150,-(py-550)/150,0);
@@ -1150,7 +1287,7 @@ const n=K.length;
 const spine=new THREE.CatmullRomCurve3(K.map(k=>P(k[0],k[1])),false,'centripetal');
 const rad=new THREE.CatmullRomCurve3(K.map(k=>new THREE.Vector3(k[2]/150,k[3]/150,0)),false,'catmullrom');
 const kt=i=>i/(n-1);
-const COL={telen:0xe9a3b8,dien:0xf0c36d,mesen:0x8ccb98,met:0x7db3e6,mielen:0xb59ee3,medula:0xcfcfcf,roof:0x4fb6e8,nerve:0xf2d21b,white:0xe8e5df};
+const COL={telen:0xe9a3b8,dien:0xf0c36d,mesen:0x8ccb98,met:0x7db3e6,mielen:0xb59ee3,medula:0xcfcfcf,roof:0x4fb6e8,nerve:0xf2d21b,white:0xdcc3b6};
 function region(k){if(k<1.6)return'medula';if(k<5.0)return'mielen';if(k<7.8)return'met';if(k<8.4)return'istmo';if(k<11.6)return'mesen';return'dien'}
 const B=new THREE.Vector3(0,0,1);
 function frame(t){const p=spine.getPoint(t),T=spine.getTangent(t).normalize();const N=new THREE.Vector3().crossVectors(B,T).normalize();const r=rad.getPoint(t);return{p,T,N,r:r.x,w:r.y}}
@@ -1161,9 +1298,9 @@ const renderer=new THREE.WebGLRenderer({antialias:true});renderer.setPixelRatio(
 document.getElementById('view').appendChild(renderer.domElement);
 const camera=new THREE.PerspectiveCamera(35,1,0.1,100);camera.position.set(-0.4,0.2,13);
 const controls=new THREE.OrbitControls(camera,renderer.domElement);controls.target.set(-0.5,-0.2,0);controls.enableDamping=true;controls.update();
-scene.add(new THREE.HemisphereLight(0xffffff,0x3a3530,0.9));const dl=new THREE.DirectionalLight(0xffffff,0.8);dl.position.set(3,6,8);scene.add(dl);const dl2=new THREE.DirectionalLight(0xffffff,0.35);dl2.position.set(-4,-2,-6);scene.add(dl2);
+scene.add(new THREE.HemisphereLight(0xffffff,0x3a3530,0.45));const dl=new THREE.DirectionalLight(0xffffff,0.6);dl.position.set(3,6,8);scene.add(dl);const dl2=new THREE.DirectionalLight(0xffffff,0.35);dl2.position.set(-4,-2,-6);scene.add(dl2);
 const clip=new THREE.Plane(new THREE.Vector3(0,0,-1),0);
-const mats=[];function mat(o){const m=new THREE.MeshStandardMaterial(Object.assign({roughness:.75,metalness:0,side:THREE.DoubleSide},o));mats.push(m);return m}
+const mats=[];function mat(o){const m=new THREE.MeshPhysicalMaterial(Object.assign({roughness:.55,clearcoat:.25,clearcoatRoughness:.5,sheen:.3,sheenRoughness:.6,metalness:0,side:THREE.DoubleSide},o));mats.push(m);return m}
 // ---- neural tube ----
 const NT=420,NA=56,pos=[],colV=[],colW=[],idx=[];
 for(let i=0;i<=NT;i++){const t=i/NT,f=frame(t),k=t*(n-1),reg=region(k);
@@ -1255,7 +1392,7 @@ document.getElementById('bLat').onclick=()=>{camera.position.set(-0.4,0.2,13);co
 document.getElementById('bDor').onclick=()=>{camera.position.set(-0.4,13,0.01);controls.target.set(-0.5,-0.2,0)};
 document.getElementById('bPos').onclick=()=>{camera.position.set(12,1,4);controls.target.set(-0.5,-0.2,0)};
 function resize(){const el=document.getElementById('view');renderer.setSize(el.clientWidth,el.clientHeight);camera.aspect=el.clientWidth/el.clientHeight;camera.updateProjectionMatrix()}
-addEventListener('resize',resize);resize();upd();
+applyLook(renderer,scene,mats,0xffc4b4);addEventListener('resize',resize);resize();upd();
 (function loop(){requestAnimationFrame(loop);controls.update();renderer.render(scene,camera);placeLabels()})();
 })();
 </script></body></html>
